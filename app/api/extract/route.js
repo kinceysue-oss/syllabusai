@@ -33,6 +33,7 @@ Format: { "course_name": "...", "items": [{ "name": "...", "type": "assignment|e
 Rules:
 - due_date must be ISO format YYYY-MM-DD. If the syllabus gives no year, use the year of the semester named in the syllabus (for example "Spring 2026" means 2026).
 - due_time is the start time as written like "7:00 PM", or null if none is given.
+- course_name must be short: the course code and title only, like "PHYS 1010L Physics Lab" or "Math 2300". No semester, no section lists.
 - If a date or weight is not stated, use null. Never guess a date.`,
             },
           ],

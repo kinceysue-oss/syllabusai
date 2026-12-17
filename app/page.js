@@ -28,14 +28,36 @@ function parseLocal(dateStr) {
 
 function formatDate(dateStr, timeStr) {
   const text = parseLocal(dateStr).toLocaleDateString('en-US', {
-    weekday: 'short', month: 'short', day: 'numeric',
+    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
   });
   return timeStr ? `${text} · ${timeStr}` : text;
 }
 
+const TEST_DAYS_BACK = 0;
+
+function isPast(item) {
+  if (!isIsoDate(item.due_date)) return false;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return parseLocal(item.due_date) < today;
+}
+
+function daysUntil(dateStr) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  today.setDate(today.getDate() - TEST_DAYS_BACK);
+  return Math.round((parseLocal(dateStr) - today) / 86400000);
+}
+
+function countdownLabel(days) {
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Tomorrow';
+  return `In ${days} days`;
+}
+
 function ItemCard({ item }) {
   return (
-    <div className="relative mb-4 pl-10">
+    <div className={`relative mb-4 pl-10 ${isPast(item) ? 'opacity-50' : ''}`}>
       <div className={`absolute left-0 top-3 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${typeStyle(item.type)}`}>
         {typeLetter(item.type)}
       </div>
@@ -143,6 +165,10 @@ export default function Home() {
     .filter((i) => isIsoDate(i.due_date))
     .sort((a, b) => parseLocal(a.due_date) - parseLocal(b.due_date));
   const undated = allItems.filter((i) => !isIsoDate(i.due_date));
+  const upcoming = dated.filter((i) => {
+  const d = daysUntil(i.due_date);
+  return d >= 0 && d <= 7;
+});
 
   return (
     <main className="min-h-screen bg-gray-50 flex justify-center p-8">
@@ -188,6 +214,36 @@ export default function Home() {
         {error && (
           <div className="mt-4 bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">
             {error}
+          </div>
+        )}
+
+                {classes.length > 0 && (
+          <div className="mt-8">
+            <h2 className="text-xl font-bold text-gray-900 mb-3">This week</h2>
+            {upcoming.length === 0 ? (
+              <div className="bg-white border border-gray-200 rounded-xl p-4 text-sm text-gray-500">
+                Nothing due in the next 7 days.
+              </div>
+            ) : (
+              <div className="bg-white border border-gray-200 rounded-xl divide-y divide-gray-100">
+                {upcoming.map((item, i) => (
+                  <div key={i} className="flex items-center justify-between gap-4 p-4">
+                    <div>
+                      <p className="font-medium text-gray-900">{item.name}</p>
+                      <p className="text-xs text-gray-400 mt-0.5">{item.course}</p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-sm font-medium text-gray-900">
+                        {countdownLabel(daysUntil(item.due_date))}
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        {formatDate(item.due_date, item.due_time)}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
