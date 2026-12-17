@@ -62,6 +62,10 @@ function urgencyStyle(days, type) {
   return 'bg-amber-100 text-amber-700';
 }
 
+function sectionsOf(c) {
+  return [...new Set(c.items.map((i) => i.section).filter(Boolean))];
+}
+
 function ItemCard({ item }) {
   return (
     <div className={`relative mb-4 pl-10 ${isPast(item) ? 'opacity-50' : ''}`}>
@@ -165,8 +169,16 @@ export default function Home() {
     setClasses((prev) => prev.filter((c) => c.id !== id));
   }
 
+  function setSection(id, section) {
+    setClasses((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, selectedSection: section } : c))
+    );
+  }
+
   const allItems = classes.flatMap((c) =>
-    c.items.map((item) => ({ ...item, course: c.course_name }))
+    c.items
+      .filter((item) => !item.section || !c.selectedSection || item.section === c.selectedSection)
+      .map((item) => ({ ...item, course: c.course_name }))
   );
   const dated = allItems
     .filter((i) => isIsoDate(i.due_date))
@@ -284,6 +296,37 @@ export default function Home() {
                 </span>
               ))}
             </div>
+          </div>
+        )}
+
+                {classes.some((c) => sectionsOf(c).length > 1) && (
+          <div className="mt-6 space-y-3">
+            {classes
+              .filter((c) => sectionsOf(c).length > 1)
+              .map((c) => (
+                <div key={c.id} className="bg-white border border-gray-200 rounded-xl p-4">
+                  <p className="text-sm font-medium text-gray-900 mb-2">
+                    {c.selectedSection
+                      ? `${c.course_name}: section ${c.selectedSection}`
+                      : `Which section are you in for ${c.course_name}?`}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {sectionsOf(c).map((s) => (
+                      <button
+                        key={s}
+                        onClick={() => setSection(c.id, s)}
+                        className={`px-3 py-1 rounded-full text-sm border ${
+                          c.selectedSection === s
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-white text-gray-700 border-gray-300 hover:border-gray-400'
+                        }`}
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
           </div>
         )}
 

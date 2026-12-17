@@ -29,11 +29,14 @@ export async function POST(request) {
               type: 'text',
               text: `Extract all assignments, exams, quizzes, and deadlines from this syllabus.
 Return ONLY valid JSON with no explanation, no markdown, no code blocks.
-Format: { "course_name": "...", "items": [{ "name": "...", "type": "assignment|exam|quiz", "due_date": "YYYY-MM-DD", "due_time": "7:00 PM", "weight_pct": 0 }] }
+Format: { "course_name": "...", "items": [{ "name": "...", "type": "assignment|exam|quiz", "due_date": "YYYY-MM-DD", "due_time": "7:00 PM", "section": "MWF", "weight_pct": 0 }] }
 Rules:
 - due_date must be ISO format YYYY-MM-DD. If the syllabus gives no year, use the year of the semester named in the syllabus (for example "Spring 2026" means 2026).
 - due_time is the start time as written like "7:00 PM", or null if none is given.
 - course_name must be short: the course code and title only, like "PHYS 1010L Physics Lab" or "Math 2300". No semester, no section lists.
+- section: if an item applies only to one lecture group or section (like "MWF sections", "TR sections", or "Section 02"), give a short label such as "MWF", "TR", or "Section 02", spelled the same way every time. Otherwise null.
+- Before giving a null due_date, check the whole document, including any course schedule, calendar, or table. An item's date is often in the schedule instead of next to its name.
+- Include weight_pct whenever the syllabus states it or clearly implies it (for example, if three equal exams share 50% of the grade, each is 16.67).
 - If a date or weight is not stated, use null. Never guess a date.`,
             },
           ],
