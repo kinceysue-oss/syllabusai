@@ -1,5 +1,25 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+
+const STORAGE_KEY = 'syllabusai.classes';
+
+const TYPE_STYLES = {
+  exam: 'bg-red-100 text-red-700',
+  quiz: 'bg-amber-100 text-amber-700',
+  assignment: 'bg-blue-100 text-blue-700',
+};
+
+function typeStyle(type) {
+  return TYPE_STYLES[type] || TYPE_STYLES.assignment;
+}
+
+function typeLetter(type) {
+  return type === 'exam' ? 'E' : type === 'quiz' ? 'Q' : 'A';
+}
+
+function isIsoDate(str) {
+  return typeof str === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(str);
+}
 
 function parseLocal(dateStr) {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -13,11 +33,57 @@ function formatDate(dateStr, timeStr) {
   return timeStr ? `${text} · ${timeStr}` : text;
 }
 
+function ItemCard({ item }) {
+  return (
+    <div className="relative mb-4 pl-10">
+      <div className={`absolute left-0 top-3 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${typeStyle(item.type)}`}>
+        {typeLetter(item.type)}
+      </div>
+      <div className="bg-white border border-gray-200 rounded-xl p-4">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="font-medium text-gray-900">{item.name}</p>
+            <p className="text-xs text-gray-400 mt-0.5">{item.course}</p>
+            {isIsoDate(item.due_date) && (
+              <p className="text-sm text-gray-500 mt-1">{formatDate(item.due_date, item.due_time)}</p>
+            )}
+          </div>
+          <div className="flex flex-col items-end gap-1">
+            <span className={`px-2 py-1 rounded-full text-xs font-medium ${typeStyle(item.type)}`}>
+              {item.type}
+            </span>
+            {item.weight_pct ? (
+              <span className="text-xs text-gray-400">{item.weight_pct}%</span>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Home() {
+  const [classes, setClasses] = useState([]);
+  const [loaded, setLoaded] = useState(false);
   const [file, setFile] = useState(null);
   const [dragging, setDragging] = useState(false);
-  const [response, setResponse] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) setClasses(JSON.parse(saved));
+    } catch (e) {}
+    setLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(classes));
+    } catch (e) {}
+  }, [classes, loaded]);
 
   function handleDrop(e) {
     e.preventDefault();
@@ -25,38 +91,62 @@ export default function Home() {
     const dropped = e.dataTransfer.files[0];
     if (dropped && dropped.type === 'application/pdf') {
       setFile(dropped);
+      setError('');
     }
   }
 
   function handleFileInput(e) {
     const selected = e.target.files[0];
-    if (selected) setFile(selected);
+    if (selected) {
+      setFile(selected);
+      setError('');
+    }
   }
 
   async function handleUpload() {
     if (!file) return;
     setLoading(true);
-    const formData = new FormData();
-    formData.append('file', file);
+    setError('');
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch('/api/extract', { method: 'POST', body: formData });
+      const text = await res.text();
+      let data = null;
+      try {
+        data = JSON.parse(text);
+      } catch (e) {}
 
-    const res = await fetch('/api/extract', {
-  method: 'POST',
-  body: formData,
-});
-const text = await res.text();
-console.log('Raw response:', text);
-try {
-  const data = JSON.parse(text);
-  setResponse(data);
-} catch(e) {
-  setResponse({ error: 'Parse failed', raw: text });
-}
-setLoading(false);
+      if (!res.ok || !data || data.error || !Array.isArray(data.items)) {
+        setError('Something went wrong. Try uploading again.');
+      } else {
+        setClasses((prev) => [
+          ...prev,
+          { id: Date.now(), course_name: data.course_name || file.name, items: data.items },
+        ]);
+        setFile(null);
+      }
+    } catch (e) {
+      setError('Something went wrong. Try uploading again.');
+    }
+    setLoading(false);
   }
 
+  function removeClass(id) {
+    setClasses((prev) => prev.filter((c) => c.id !== id));
+  }
+
+  const allItems = classes.flatMap((c) =>
+    c.items.map((item) => ({ ...item, course: c.course_name }))
+  );
+  const dated = allItems
+    .filter((i) => isIsoDate(i.due_date))
+    .sort((a, b) => parseLocal(a.due_date) - parseLocal(b.due_date));
+  const undated = allItems.filter((i) => !isIsoDate(i.due_date));
+
   return (
-    <main className="min-h-screen bg-gray-50 flex items-center justify-center p-8">
-      <div className="w-full max-w-lg">
+    <main className="min-h-screen bg-gray-50 flex justify-center p-8">
+      <div className="w-full max-w-2xl">
         <h1 className="text-3xl font-bold text-gray-900 mb-2">SyllabusAI</h1>
         <p className="text-gray-500 mb-8">Upload a syllabus. See your semester in seconds.</p>
 
@@ -64,15 +154,19 @@ setLoading(false);
           onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
           onDragLeave={() => setDragging(false)}
           onDrop={handleDrop}
-          className={`border-2 border-dashed rounded-xl p-12 text-center transition-colors ${
+          className={`border-2 border-dashed rounded-xl p-10 text-center transition-colors ${
             dragging ? 'border-blue-400 bg-blue-50' : 'border-gray-300 bg-white'
           }`}
         >
           {file ? (
-            <p className="text-gray-800 font-medium">📄 {file.name}</p>
+            <p className="text-gray-800 font-medium">{file.name}</p>
           ) : (
             <>
-              <p className="text-gray-500 mb-4">Drag and drop your syllabus PDF here</p>
+              <p className="text-gray-500 mb-4">
+                {classes.length > 0
+                  ? 'Add another class: drag and drop a syllabus PDF here'
+                  : 'Drag and drop your syllabus PDF here'}
+              </p>
               <label className="cursor-pointer bg-blue-600 text-white px-5 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors">
                 Or browse files
                 <input type="file" accept=".pdf" onChange={handleFileInput} className="hidden" />
@@ -87,98 +181,65 @@ setLoading(false);
             disabled={loading}
             className="mt-4 w-full bg-blue-600 text-white py-3 rounded-xl font-medium hover:bg-blue-700 transition-colors disabled:opacity-50"
           >
-            {loading ? 'Uploading...' : 'Upload Syllabus'}
+            {loading ? 'Reading syllabus…' : 'Add this class'}
           </button>
         )}
 
-        {response && !response.error && (
-  <div className="mt-6">
-    <h2 className="text-xl font-bold text-gray-900 mb-1">{response.course_name}</h2>
-    <p className="text-sm text-gray-500 mb-6">{response.items.length} items found</p>
+        {error && (
+          <div className="mt-4 bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">
+            {error}
+          </div>
+        )}
 
-    <div className="relative">
-      <div className="absolute left-3 top-0 bottom-0 w-px bg-gray-200"></div>
-
-      {response.items
-        .filter(item => item.due_date)
-        .sort((a, b) => parseLocal(a.due_date) - parseLocal(b.due_date))
-        .map((item, i) => (
-          <div key={i} className="relative flex gap-4 mb-6 pl-10">
-            <div className={`absolute left-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${
-              item.type === 'exam' ? 'bg-red-100 text-red-700' :
-              item.type === 'quiz' ? 'bg-amber-100 text-amber-700' :
-              'bg-blue-100 text-blue-700'
-            }`}>
-              {item.type === 'exam' ? 'E' : item.type === 'quiz' ? 'Q' : 'A'}
-            </div>
-
-            <div className="bg-white border border-gray-200 rounded-xl p-4 flex-1">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="font-medium text-gray-900">{item.name}</p>
-                  <p className="text-sm text-gray-500 mt-1">{formatDate(item.due_date, item.due_time)}</p>
-                </div>
-                <div className="flex flex-col items-end gap-1">
-                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                    item.type === 'exam' ? 'bg-red-100 text-red-700' :
-                    item.type === 'quiz' ? 'bg-amber-100 text-amber-700' :
-                    'bg-blue-100 text-blue-700'
-                  }`}>
-                    {item.type}
-                  </span>
-                  {item.weight_pct && (
-                    <span className="text-xs text-gray-400">{item.weight_pct}%</span>
-                  )}
-                </div>
-              </div>
+        {classes.length > 0 && (
+          <div className="mt-8">
+            <h2 className="text-sm font-medium text-gray-500 mb-2">Your classes</h2>
+            <div className="flex flex-wrap gap-2">
+              {classes.map((c) => (
+                <span
+                  key={c.id}
+                  className="inline-flex items-center gap-2 bg-white border border-gray-200 rounded-full pl-3 pr-2 py-1 text-sm text-gray-800"
+                >
+                  {c.course_name}
+                  <button
+                    onClick={() => removeClass(c.id)}
+                    aria-label={`Remove ${c.course_name}`}
+                    className="text-gray-400 hover:text-red-600 px-1"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
             </div>
           </div>
-        ))}
+        )}
 
-      {response.items.filter(item => !item.due_date).length > 0 && (
-        <div className="pl-10 mt-2">
-          <p className="text-sm text-gray-400 mb-3">No specific due date</p>
-          {response.items
-            .filter(item => !item.due_date)
-            .map((item, i) => (
-              <div key={i} className="relative flex gap-4 mb-4">
-                <div className={`absolute left-[-40px] w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${
-                  item.type === 'exam' ? 'bg-red-100 text-red-700' :
-                  item.type === 'quiz' ? 'bg-amber-100 text-amber-700' :
-                  'bg-blue-100 text-blue-700'
-                }`}>
-                  {item.type === 'exam' ? 'E' : item.type === 'quiz' ? 'Q' : 'A'}
-                </div>
-                <div className="bg-white border border-gray-200 rounded-xl p-4 flex-1">
-                  <div className="flex items-start justify-between gap-4">
-                    <p className="font-medium text-gray-900">{item.name}</p>
-                    <div className="flex flex-col items-end gap-1">
-                      <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                        item.type === 'exam' ? 'bg-red-100 text-red-700' :
-                        item.type === 'quiz' ? 'bg-amber-100 text-amber-700' :
-                        'bg-blue-100 text-blue-700'
-                      }`}>
-                        {item.type}
-                      </span>
-                      {item.weight_pct && (
-                        <span className="text-xs text-gray-400">{item.weight_pct}%</span>
-                      )}
-                    </div>
-                  </div>
+        {classes.length > 0 && (
+          <div className="mt-8">
+            <h2 className="text-xl font-bold text-gray-900 mb-1">Timeline</h2>
+            <p className="text-sm text-gray-500 mb-6">
+              {allItems.length} items across {classes.length} {classes.length === 1 ? 'class' : 'classes'}
+            </p>
+
+            <div className="relative">
+              <div className="absolute left-3 top-0 bottom-0 w-px bg-gray-200"></div>
+              {dated.map((item, i) => (
+                <ItemCard key={`d-${i}`} item={item} />
+              ))}
+            </div>
+
+            {undated.length > 0 && (
+              <div className="mt-6">
+                <p className="text-sm text-gray-400 mb-3">No specific due date</p>
+                <div className="relative">
+                  {undated.map((item, i) => (
+                    <ItemCard key={`u-${i}`} item={item} />
+                  ))}
                 </div>
               </div>
-            ))}
-        </div>
-      )}
-    </div>
-  </div>
-)}
-
-{response && response.error && (
-  <div className="mt-6 bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">
-    Something went wrong. Try uploading again.
-  </div>
-)}
+            )}
+          </div>
+        )}
       </div>
     </main>
   );
