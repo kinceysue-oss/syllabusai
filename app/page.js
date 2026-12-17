@@ -1,6 +1,18 @@
 'use client';
 import { useState } from 'react';
 
+function parseLocal(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function formatDate(dateStr, timeStr) {
+  const text = parseLocal(dateStr).toLocaleDateString('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric',
+  });
+  return timeStr ? `${text} · ${timeStr}` : text;
+}
+
 export default function Home() {
   const [file, setFile] = useState(null);
   const [dragging, setDragging] = useState(false);
@@ -89,7 +101,7 @@ setLoading(false);
 
       {response.items
         .filter(item => item.due_date)
-        .sort((a, b) => new Date(a.due_date) - new Date(b.due_date))
+        .sort((a, b) => parseLocal(a.due_date) - parseLocal(b.due_date))
         .map((item, i) => (
           <div key={i} className="relative flex gap-4 mb-6 pl-10">
             <div className={`absolute left-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${
@@ -104,7 +116,7 @@ setLoading(false);
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="font-medium text-gray-900">{item.name}</p>
-                  <p className="text-sm text-gray-500 mt-1">{item.due_date}</p>
+                  <p className="text-sm text-gray-500 mt-1">{formatDate(item.due_date, item.due_time)}</p>
                 </div>
                 <div className="flex flex-col items-end gap-1">
                   <span className={`px-2 py-1 rounded-full text-xs font-medium ${

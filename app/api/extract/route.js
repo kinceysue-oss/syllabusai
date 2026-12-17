@@ -1,7 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
 
-console.log('API KEY:', process.env.ANTHROPIC_API_KEY);
-
 const client = new Anthropic();
 
 export async function POST(request) {
@@ -15,39 +13,37 @@ export async function POST(request) {
   const arrayBuffer = await file.arrayBuffer();
   const base64 = Buffer.from(arrayBuffer).toString('base64');
 
-  const message = await client.messages.create({
-    model: 'claude-sonnet-4-6',
-    max_tokens: 1024,
-    messages: [
-      {
-        role: 'user',
-        content: [
-          {
-            type: 'document',
-            source: {
-              type: 'base64',
-              media_type: 'application/pdf',
-              data: base64,
-            },
-          },
-          {
-            type: 'text',
-            text: `Extract all assignments, exams, quizzes, and deadlines from this syllabus. 
-Return ONLY valid JSON with no explanation, no markdown, no code blocks. 
-Format: { "course_name": "...", "items": [{ "name": "...", "type": "assignment|exam|quiz", "due_date": "...", "weight_pct": 0 }] }
-If you cannot find a due date or weight, use null.`,
-          },
-        ],
-      },
-    ],
-  });
-
-  const text = message.content[0].text;
-  
   try {
-    const parsed = JSON.parse(text);
-    return Response.json(parsed);
+    const message = await client.messages.create({
+      model: 'claude-sonnet-4-6',
+      max_tokens: 4096,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'document',
+              source: { type: 'base64', media_type: 'application/pdf', data: base64 },
+            },
+            {
+              type: 'text',
+              text: `Extract all assignments, exams, quizzes, and deadlines from this syllabus.
+Return ONLY valid JSON with no explanation, no markdown, no code blocks.
+Format: { "course_name": "...", "items": [{ "name": "...", "type": "assignment|exam|quiz", "due_date": "YYYY-MM-DD", "due_time": "7:00 PM", "weight_pct": 0 }] }
+Rules:
+- due_date must be ISO format YYYY-MM-DD. If the syllabus gives no year, use the year of the semester named in the syllabus (for example "Spring 2026" means 2026).
+- due_time is the start time as written like "7:00 PM", or null if none is given.
+- If a date or weight is not stated, use null. Never guess a date.`,
+            },
+          ],
+        },
+      ],
+    });
+
+    const text = message.content[0].text.replace(/```json|```/g, '').trim();
+    return Response.json(JSON.parse(text));
   } catch (e) {
-    return Response.json({ error: 'Failed to parse', raw: text }, { status: 500 });
+    console.error(e);
+    return Response.json({ error: 'Extraction failed' }, { status: 500 });
   }
 }
