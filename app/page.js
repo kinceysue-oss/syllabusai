@@ -55,6 +55,13 @@ function countdownLabel(days) {
   return `In ${days} days`;
 }
 
+function urgencyStyle(days, type) {
+  if (days <= 2 || (type === 'exam' && days <= 4)) {
+    return 'bg-red-100 text-red-700';
+  }
+  return 'bg-amber-100 text-amber-700';
+}
+
 function ItemCard({ item }) {
   return (
     <div className={`relative mb-4 pl-10 ${isPast(item) ? 'opacity-50' : ''}`}>
@@ -229,14 +236,24 @@ export default function Home() {
                 {upcoming.map((item, i) => (
                   <div key={i} className="flex items-center justify-between gap-4 p-4">
                     <div>
-                      <p className="font-medium text-gray-900">{item.name}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="font-medium text-gray-900">{item.name}</p>
+                        <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${typeStyle(item.type)}`}>
+                          {item.type}
+                        </span>
+                      </div>
                       <p className="text-xs text-gray-400 mt-0.5">{item.course}</p>
                     </div>
                     <div className="text-right shrink-0">
-                      <p className="text-sm font-medium text-gray-900">
+                      <span
+                        className={`inline-block px-2 py-1 rounded-full text-xs font-medium ${urgencyStyle(
+                          daysUntil(item.due_date),
+                          item.type
+                        )}`}
+                      >
                         {countdownLabel(daysUntil(item.due_date))}
-                      </p>
-                      <p className="text-xs text-gray-500">
+                      </span>
+                      <p className="text-xs text-gray-500 mt-1">
                         {formatDate(item.due_date, item.due_time)}
                       </p>
                     </div>
