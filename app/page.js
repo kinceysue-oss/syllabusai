@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import GradesSection from './GradesSection';
 
 const STORAGE_KEY = 'syllabusai.classes';
 
@@ -456,97 +457,7 @@ export default function Home() {
             )}
           </div>
         )}
-              {classes.length > 0 && (
-          <div className="mt-10">
-            <h2 className="text-xl font-bold text-gray-900 mb-3">Grades</h2>
-            <div className="space-y-3">
-              {classes.map((c) => {
-                const g = gradeOf(c);
-                return (
-                  <details key={c.id} className="bg-white border border-gray-200 rounded-xl">
-                    <summary className="flex items-center justify-between gap-4 p-4 cursor-pointer">
-                      <span className="font-medium text-gray-900">{c.course_name}</span>
-                      <span className="text-sm text-gray-600 shrink-0">
-                        {g ? `${g.pct.toFixed(1)}% · ${letterFor(g.pct)}` : 'No scores yet'}
-                      </span>
-                    </summary>
-                    <div className="border-t border-gray-100 divide-y divide-gray-100">
-                      {visibleItems(c).map(({ item, index }) => (
-                        <div key={index} className="flex items-center justify-between gap-3 px-4 py-2">
-                          <p className="text-sm text-gray-800">{item.name}</p>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <input
-                              type="number"
-                              min="0"
-                              step="any"
-                              value={item.earned ?? ''}
-                              onChange={(e) => updateScore(c.id, index, 'earned', e.target.value)}
-                              aria-label={`Points earned on ${item.name}`}
-                              className="w-16 border border-gray-300 rounded px-2 py-1 text-sm text-right"
-                            />
-                            <span className="text-gray-400">/</span>
-                            <input
-                              type="number"
-                              min="0"
-                              step="any"
-                              value={item.possible ?? ''}
-                              onChange={(e) => updateScore(c.id, index, 'possible', e.target.value)}
-                              aria-label={`Points possible on ${item.name}`}
-                              className="w-16 border border-gray-300 rounded px-2 py-1 text-sm text-right"
-                            />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                                        <div className="border-t border-gray-100 p-4 bg-gray-50 rounded-b-xl">
-                      <p className="text-sm font-medium text-gray-900 mb-2">What do I need?</p>
-                      <div className="flex flex-wrap items-end gap-3">
-                        <label className="text-xs text-gray-500">
-                          Target grade
-                          <select
-                            value={calc[c.id]?.target ?? ''}
-                            onChange={(e) => setCalcField(c.id, 'target', e.target.value)}
-                            className="block mt-1 border border-gray-300 rounded px-2 py-1 text-sm text-gray-900 bg-white"
-                          >
-                            <option value="">Choose…</option>
-                            {LETTER_TARGETS.map(([letter, pct]) => (
-                              <option key={letter} value={pct}>
-                                {letter} ({pct}%)
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="text-xs text-gray-500">
-                          Points still to come
-                          <input
-                            type="number"
-                            min="0"
-                            step="any"
-                            placeholder="e.g. 200"
-                            value={calc[c.id]?.remaining ?? ''}
-                            onChange={(e) => setCalcField(c.id, 'remaining', e.target.value)}
-                            className="block mt-1 w-28 border border-gray-300 rounded px-2 py-1 text-sm text-gray-900"
-                          />
-                        </label>
-                      </div>
-                      <p className="text-xs text-gray-400 mt-2">
-                        Add up the points possible on everything you haven't done yet.
-                      </p>
-                      {(() => {
-                        const msg = calcMessage(g, calc[c.id]);
-                        return msg ? (
-                          <p className={`mt-3 rounded-lg px-3 py-2 text-sm ${TONE_STYLES[msg.tone]}`}>
-                            {msg.text}
-                          </p>
-                        ) : null;
-                      })()}
-                    </div>
-                  </details>
-                );
-              })}
-            </div>
-          </div>
-        )}  
+      <GradesSection classes={classes} setClasses={setClasses} />
       </div>
     </main>
   );
