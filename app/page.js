@@ -103,6 +103,51 @@ function letterFor(pct) {
   return 'F';
 }
 
+const LETTER_TARGETS = [
+  ['A', 93], ['A-', 90], ['B+', 87], ['B', 83],
+  ['B-', 80], ['C+', 77], ['C', 73],
+];
+
+function neededScore(g, targetPct, remaining) {
+  const t = parseFloat(targetPct);
+  const r = parseFloat(remaining);
+  if (!g || !Number.isFinite(t) || !Number.isFinite(r) || r <= 0) return null;
+  return (((t / 100) * (g.possible + r) - g.earned) / r) * 100;
+}
+
+function calcMessage(g, entry) {
+  if (!entry || !entry.target || !entry.remaining) return null;
+  if (!g) return { tone: 'neutral', text: 'Enter at least one score above first.' };
+  const needed = neededScore(g, entry.target, entry.remaining);
+  if (needed === null) {
+    return { tone: 'neutral', text: 'Enter points still to come as a number above 0.' };
+  }
+  if (needed > 100) {
+    return {
+      tone: 'bad',
+      text: `Not reachable: you'd need ${needed.toFixed(1)}% on the rest, which is over 100%.`,
+    };
+  }
+  if (needed <= 0) {
+    return {
+      tone: 'good',
+      text: `Already secured: even a 0 on the rest keeps you at or above ${entry.target}%.`,
+    };
+  }
+  const points = (needed / 100) * parseFloat(entry.remaining);
+  return {
+    tone: 'ok',
+    text: `You need ${needed.toFixed(1)}% on the remaining ${entry.remaining} points (about ${points.toFixed(1)} points).`,
+  };
+}
+
+const TONE_STYLES = {
+  ok: 'bg-blue-50 text-blue-800',
+  good: 'bg-green-50 text-green-800',
+  bad: 'bg-red-50 text-red-700',
+  neutral: 'bg-gray-100 text-gray-600',
+};
+
 function ItemCard({ item }) {
   return (
     <div className={`relative mb-4 pl-10 ${isPast(item) ? 'opacity-50' : ''}`}>
@@ -139,6 +184,7 @@ export default function Home() {
   const [dragging, setDragging] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [calc, setCalc] = useState({});
 
   useEffect(() => {
     try {
@@ -223,6 +269,10 @@ export default function Home() {
             }
       )
     );
+  }
+
+  function setCalcField(id, field, value) {
+    setCalc((prev) => ({ ...prev, [id]: { ...prev[id], [field]: value } }));
   }
 
   const allItems = classes.flatMap((c) =>
@@ -447,6 +497,49 @@ export default function Home() {
                           </div>
                         </div>
                       ))}
+                    </div>
+                                        <div className="border-t border-gray-100 p-4 bg-gray-50 rounded-b-xl">
+                      <p className="text-sm font-medium text-gray-900 mb-2">What do I need?</p>
+                      <div className="flex flex-wrap items-end gap-3">
+                        <label className="text-xs text-gray-500">
+                          Target grade
+                          <select
+                            value={calc[c.id]?.target ?? ''}
+                            onChange={(e) => setCalcField(c.id, 'target', e.target.value)}
+                            className="block mt-1 border border-gray-300 rounded px-2 py-1 text-sm text-gray-900 bg-white"
+                          >
+                            <option value="">Choose…</option>
+                            {LETTER_TARGETS.map(([letter, pct]) => (
+                              <option key={letter} value={pct}>
+                                {letter} ({pct}%)
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="text-xs text-gray-500">
+                          Points still to come
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            placeholder="e.g. 200"
+                            value={calc[c.id]?.remaining ?? ''}
+                            onChange={(e) => setCalcField(c.id, 'remaining', e.target.value)}
+                            className="block mt-1 w-28 border border-gray-300 rounded px-2 py-1 text-sm text-gray-900"
+                          />
+                        </label>
+                      </div>
+                      <p className="text-xs text-gray-400 mt-2">
+                        Add up the points possible on everything you haven't done yet.
+                      </p>
+                      {(() => {
+                        const msg = calcMessage(g, calc[c.id]);
+                        return msg ? (
+                          <p className={`mt-3 rounded-lg px-3 py-2 text-sm ${TONE_STYLES[msg.tone]}`}>
+                            {msg.text}
+                          </p>
+                        ) : null;
+                      })()}
                     </div>
                   </details>
                 );
