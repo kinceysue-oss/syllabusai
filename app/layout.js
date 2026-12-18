@@ -12,9 +12,12 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata = {
-  title: "SyllabusAI - Your semester in seconds",
-  description: "Upload your syllabus PDF and get every assignment, exam, and deadline organized on one timeline.",
+  title: 'SyllabAI – Your semester in seconds',
+  description: 'Upload your syllabi. See your whole semester in seconds.',
+  appleWebApp: { capable: true, title: 'SyllabAI' },
 };
+
+export const viewport = { themeColor: '#FFD23F' };
 
 export default function RootLayout({ children }) {
   return (
