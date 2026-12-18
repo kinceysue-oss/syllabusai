@@ -186,6 +186,7 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [calc, setCalc] = useState({});
+  const [showMinor, setShowMinor] = useState(false);
 
   useEffect(() => {
     try {
@@ -291,6 +292,10 @@ export default function Home() {
     .filter((i) => isIsoDate(i.due_date))
     .sort((a, b) => parseLocal(a.due_date) - parseLocal(b.due_date));
   const undated = allItems.filter((i) => !isIsoDate(i.due_date));
+  const hasWeight = (i) => parseFloat(i.weight_pct) > 0;
+  const undatedMain = undated.filter(hasWeight);
+  const minor = undated.filter((i) => !hasWeight(i));
+  const undatedShown = showMinor ? undated : undatedMain;
   const upcoming = dated.filter((i) => {
   const d = daysUntil(i.due_date);
   return d >= 0 && d <= 7;
@@ -441,7 +446,7 @@ export default function Home() {
           <div className="mt-8">
             <h2 className="text-xl font-bold text-gray-900 mb-1">Timeline</h2>
             <p className="text-sm text-gray-500 mb-6">
-              {allItems.length} items across {classes.length} {classes.length === 1 ? 'class' : 'classes'}
+              {allItems.length - (showMinor ? 0 : minor.length)} items across {classes.length} {classes.length === 1 ? 'class' : 'classes'}
             </p>
 
             <div className="relative">
@@ -451,11 +456,23 @@ export default function Home() {
               ))}
             </div>
 
-            {undated.length > 0 && (
+              {undated.length > 0 && (
               <div className="mt-6">
-                <p className="text-sm text-gray-400 mb-3">No specific due date</p>
+                <div className="flex items-center justify-between gap-3 mb-3">
+                  <p className="text-sm text-gray-400">No specific due date</p>
+                  {minor.length > 0 && (
+                    <button
+                      onClick={() => setShowMinor((v) => !v)}
+                      className="text-sm text-blue-600 hover:underline"
+                    >
+                      {showMinor
+                        ? `Hide ${minor.length} items with no date or weight`
+                        : `Show ${minor.length} more items with no date or weight`}
+                    </button>
+                  )}
+                </div>
                 <div className="relative">
-                  {undated.map((item, i) => (
+                  {undatedShown.map((item, i) => (
                     <ItemCard key={`u-${i}`} item={item} />
                   ))}
                 </div>
