@@ -239,7 +239,12 @@ export default function Home() {
       } else {
         setClasses((prev) => [
           ...prev,
-          { id: Date.now(), course_name: data.course_name || file.name, items: data.items },
+          {
+            id: Date.now(),
+            course_name: data.course_name || file.name,
+            rules: Array.isArray(data.rules) ? data.rules : [],
+            items: data.items,
+          },
         ]);
         setFile(null);
       }

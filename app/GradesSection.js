@@ -217,6 +217,17 @@ export default function GradesSection({ classes, setClasses }) {
                 </p>
               )}
 
+                            {c.rules && c.rules.length > 0 && (
+                <div className="mx-4 mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  <p className="font-medium mb-1">Syllabus rules not applied to this grade</p>
+                  <ul className="list-disc pl-4 space-y-0.5">
+                    {c.rules.map((r, i) => (
+                      <li key={i}>{r}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               <div className="mt-3 border-t border-gray-100 divide-y divide-gray-100">
                 {rows.map(({ item, index }) => (
                   <div key={index} className="flex items-center justify-between gap-3 px-4 py-2">
