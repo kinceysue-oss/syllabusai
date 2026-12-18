@@ -21,38 +21,66 @@ function visibleItems(c) {
     );
 }
 
-function scoreOf(item) {
-  const e = parseFloat(item.earned);
-  const p = parseFloat(item.possible);
+function pctOf(entry) {
+  const e = parseFloat(entry.earned);
+  const p = parseFloat(entry.possible);
   return Number.isFinite(e) && Number.isFinite(p) && p > 0 ? e / p : null;
+}
+
+function dropCountFor(c, name) {
+  const a = (c.adjustments || []).find((x) => x.kind === 'drop_lowest' && x.category === name);
+  return a ? Number(a.count) || 0 : 0;
+}
+
+function listScore(item, drop) {
+  const pcts = (item.scores || []).map(pctOf).filter((v) => v !== null);
+  if (pcts.length === 0) return null;
+  const dropped = Math.max(0, Math.min(drop, pcts.length - 1));
+  const kept = [...pcts].sort((a, b) => a - b).slice(dropped);
+  return {
+    value: kept.reduce((a, b) => a + b, 0) / kept.length,
+    dropped,
+    total: pcts.length,
+  };
 }
 
 function pointsGrade(c) {
   let earned = 0;
   let possible = 0;
   visibleItems(c).forEach(({ item }) => {
-    const e = parseFloat(item.earned);
-    const p = parseFloat(item.possible);
-    if (Number.isFinite(e) && Number.isFinite(p) && p > 0) {
-      earned += e;
-      possible += p;
-    }
+    const entries = dropCountFor(c, item.name) > 0 ? item.scores || [] : [item];
+    entries.forEach((en) => {
+      const e = parseFloat(en.earned);
+      const p = parseFloat(en.possible);
+      if (Number.isFinite(e) && Number.isFinite(p) && p > 0) {
+        earned += e;
+        possible += p;
+      }
+    });
   });
   return possible > 0 ? { earned, possible, pct: (earned / possible) * 100 } : null;
 }
 
 function weightedGrade(c) {
+  const applied = [];
   const rows = visibleItems(c)
-    .map(({ item }) => ({
-      name: item.name,
-      w: parseFloat(item.weight_pct),
-      s: scoreOf(item),
-      adj: null,
-    }))
+    .map(({ item }) => {
+      const drop = dropCountFor(c, item.name);
+      let s;
+      if (drop > 0) {
+        const r = listScore(item, drop);
+        s = r ? r.value : null;
+        if (r && r.dropped > 0 && parseFloat(item.weight_pct) > 0) {
+          applied.push(`Dropped the lowest ${r.dropped} of ${r.total} ${item.name} scores`);
+        }
+      } else {
+        s = pctOf(item);
+      }
+      return { name: item.name, w: parseFloat(item.weight_pct), s, adj: null };
+    })
     .filter((r) => Number.isFinite(r.w) && r.w > 0);
   if (rows.length === 0) return null;
 
-  const applied = [];
   (c.adjustments || []).forEach((a) => {
     if (a.kind !== 'replace_lowest') return;
     const src = rows.find((r) => r.name === a.source);
@@ -164,17 +192,39 @@ function weightedMessage(w, entry) {
 export default function GradesSection({ classes, setClasses }) {
   const [calc, setCalc] = useState({});
 
-  function updateScore(classId, index, field, value) {
+  function updateItem(classId, index, fn) {
     setClasses((prev) =>
       prev.map((c) =>
         c.id !== classId
           ? c
-          : {
-              ...c,
-              items: c.items.map((it, i) => (i === index ? { ...it, [field]: value } : it)),
-            }
+          : { ...c, items: c.items.map((it, i) => (i === index ? fn(it) : it)) }
       )
     );
+  }
+
+  function updateScore(classId, index, field, value) {
+    updateItem(classId, index, (it) => ({ ...it, [field]: value }));
+  }
+
+  function addListScore(classId, index) {
+    updateItem(classId, index, (it) => ({
+      ...it,
+      scores: [...(it.scores || []), { earned: '', possible: '' }],
+    }));
+  }
+
+  function updateListScore(classId, index, i, field, value) {
+    updateItem(classId, index, (it) => ({
+      ...it,
+      scores: (it.scores || []).map((s, j) => (j === i ? { ...s, [field]: value } : s)),
+    }));
+  }
+
+  function removeListScore(classId, index, i) {
+    updateItem(classId, index, (it) => ({
+      ...it,
+      scores: (it.scores || []).filter((_, j) => j !== i),
+    }));
   }
 
   function setMode(classId, mode) {
@@ -237,12 +287,12 @@ export default function GradesSection({ classes, setClasses }) {
               )}
               {mode === 'weighted' && (
                 <p className="px-4 pt-3 text-xs text-gray-400">
-                  Only items with a weight count. For categories like Homework or Quizzes, enter
-                  your average score.
+                  Only items with a weight count. For categories like Homework, enter your average
+                  score.
                 </p>
               )}
 
-                            {mode === 'weighted' && w && w.applied.length > 0 && (
+              {mode === 'weighted' && w && w.applied.length > 0 && (
                 <div className="mx-4 mt-3 rounded-lg bg-green-50 px-3 py-2 text-xs text-green-800">
                   {w.applied.map((t, i) => (
                     <p key={i}>Applied: {t}</p>
@@ -250,49 +300,135 @@ export default function GradesSection({ classes, setClasses }) {
                 </div>
               )}
 
-                            {c.rules && c.rules.length > 0 && (
+              {c.rules && c.rules.length > 0 && (
                 <div className="mx-4 mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                  <p className="font-medium mb-1">Syllabus rules (dropped scores aren't applied yet)</p>
+                  <p className="font-medium mb-1">Syllabus rules</p>
                   <ul className="list-disc pl-4 space-y-0.5">
                     {c.rules.map((r, i) => (
                       <li key={i}>{r}</li>
                     ))}
                   </ul>
+                  <p className="mt-1 text-amber-700">
+                    Replace-lowest and drop-lowest rules are applied in Weighted mode.
+                  </p>
                 </div>
               )}
 
               <div className="mt-3 border-t border-gray-100 divide-y divide-gray-100">
-                {rows.map(({ item, index }) => (
-                  <div key={index} className="flex items-center justify-between gap-3 px-4 py-2">
-                    <p className="text-sm text-gray-800">
-                      {item.name}
-                      {mode === 'weighted' && (
-                        <span className="ml-2 text-xs text-gray-400">{item.weight_pct}%</span>
-                      )}
-                    </p>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <input
-                        type="number"
-                        min="0"
-                        step="any"
-                        value={item.earned ?? ''}
-                        onChange={(e) => updateScore(c.id, index, 'earned', e.target.value)}
-                        aria-label={`Points earned on ${item.name}`}
-                        className="w-16 border border-gray-300 rounded px-2 py-1 text-sm text-right"
-                      />
-                      <span className="text-gray-400">/</span>
-                      <input
-                        type="number"
-                        min="0"
-                        step="any"
-                        value={item.possible ?? ''}
-                        onChange={(e) => updateScore(c.id, index, 'possible', e.target.value)}
-                        aria-label={`Points possible on ${item.name}`}
-                        className="w-16 border border-gray-300 rounded px-2 py-1 text-sm text-right"
-                      />
+                {rows.map(({ item, index }) => {
+                  const drop = dropCountFor(c, item.name);
+                  if (drop > 0) {
+                    const list = item.scores || [];
+                    const res = listScore(item, drop);
+                    const droppedIdx = new Set(
+                      list
+                        .map((sc, i) => ({ i, p: pctOf(sc) }))
+                        .filter((x) => x.p !== null)
+                        .sort((a, b) => a.p - b.p)
+                        .slice(0, res ? res.dropped : 0)
+                        .map((x) => x.i)
+                    );
+                    return (
+                      <div key={index} className="px-4 py-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <p className="text-sm text-gray-800">
+                            {item.name}
+                            {mode === 'weighted' && (
+                              <span className="ml-2 text-xs text-gray-400">{item.weight_pct}%</span>
+                            )}
+                          </p>
+                          <span className="text-xs text-gray-500">
+                            {res ? `${(res.value * 100).toFixed(1)}% average` : 'No scores yet'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-400 mt-1">
+                          Lowest {drop} dropped. Add each score below.
+                        </p>
+                        <div className="mt-2 space-y-1">
+                          {list.map((sc, i) => (
+                            <div
+                              key={i}
+                              className={`flex items-center gap-1 ${droppedIdx.has(i) ? 'opacity-40' : ''}`}
+                            >
+                              <span className="text-xs text-gray-400 w-16">
+                                #{i + 1}
+                                {droppedIdx.has(i) ? ' dropped' : ''}
+                              </span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={sc.earned ?? ''}
+                                onChange={(e) =>
+                                  updateListScore(c.id, index, i, 'earned', e.target.value)
+                                }
+                                aria-label={`Points earned on ${item.name} ${i + 1}`}
+                                className="w-16 border border-gray-300 rounded px-2 py-1 text-sm text-right"
+                              />
+                              <span className="text-gray-400">/</span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={sc.possible ?? ''}
+                                onChange={(e) =>
+                                  updateListScore(c.id, index, i, 'possible', e.target.value)
+                                }
+                                aria-label={`Points possible on ${item.name} ${i + 1}`}
+                                className="w-16 border border-gray-300 rounded px-2 py-1 text-sm text-right"
+                              />
+                              <button
+                                onClick={() => removeListScore(c.id, index, i)}
+                                aria-label={`Remove ${item.name} ${i + 1}`}
+                                className="text-gray-400 hover:text-red-600 px-1"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                        <button
+                          onClick={() => addListScore(c.id, index)}
+                          className="mt-2 text-sm text-blue-600 hover:underline"
+                        >
+                          + Add score
+                        </button>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div key={index} className="flex items-center justify-between gap-3 px-4 py-2">
+                      <p className="text-sm text-gray-800">
+                        {item.name}
+                        {mode === 'weighted' && (
+                          <span className="ml-2 text-xs text-gray-400">{item.weight_pct}%</span>
+                        )}
+                      </p>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={item.earned ?? ''}
+                          onChange={(e) => updateScore(c.id, index, 'earned', e.target.value)}
+                          aria-label={`Points earned on ${item.name}`}
+                          className="w-16 border border-gray-300 rounded px-2 py-1 text-sm text-right"
+                        />
+                        <span className="text-gray-400">/</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={item.possible ?? ''}
+                          onChange={(e) => updateScore(c.id, index, 'possible', e.target.value)}
+                          aria-label={`Points possible on ${item.name}`}
+                          className="w-16 border border-gray-300 rounded px-2 py-1 text-sm text-right"
+                        />
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="border-t border-gray-100 p-4 bg-gray-50 rounded-b-xl">
