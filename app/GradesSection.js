@@ -42,26 +42,51 @@ function pointsGrade(c) {
 }
 
 function weightedGrade(c) {
+  const rows = visibleItems(c)
+    .map(({ item }) => ({
+      name: item.name,
+      w: parseFloat(item.weight_pct),
+      s: scoreOf(item),
+      adj: null,
+    }))
+    .filter((r) => Number.isFinite(r.w) && r.w > 0);
+  if (rows.length === 0) return null;
+
+  const applied = [];
+  (c.adjustments || []).forEach((a) => {
+    if (a.kind !== 'replace_lowest') return;
+    const src = rows.find((r) => r.name === a.source);
+    if (!src || src.s === null) return;
+    const targets = rows.filter((r) => (a.targets || []).includes(r.name) && r.s !== null);
+    if (targets.length === 0) return;
+    const lowest = targets.reduce((m, r) => (r.s < m.s ? r : m));
+    if (lowest.s < src.s) {
+      applied.push(
+        `${src.name} replaced ${lowest.name} (${(lowest.s * 100).toFixed(0)}% → ${(src.s * 100).toFixed(0)}%)`
+      );
+      lowest.adj = src.s;
+    }
+  });
+
   let totalW = 0;
   let gradedW = 0;
   let earnedPts = 0;
-  visibleItems(c).forEach(({ item }) => {
-    const w = parseFloat(item.weight_pct);
-    if (!Number.isFinite(w) || w <= 0) return;
-    totalW += w;
-    const s = scoreOf(item);
+  rows.forEach((r) => {
+    totalW += r.w;
+    const s = r.adj !== null ? r.adj : r.s;
     if (s !== null) {
-      gradedW += w;
-      earnedPts += w * s;
+      gradedW += r.w;
+      earnedPts += r.w * s;
     }
   });
-  if (totalW === 0) return null;
+
   return {
     totalW,
     gradedW,
     earnedPts,
     remainingW: totalW - gradedW,
     pct: gradedW > 0 ? (earnedPts / gradedW) * 100 : null,
+    applied,
   };
 }
 
@@ -217,9 +242,17 @@ export default function GradesSection({ classes, setClasses }) {
                 </p>
               )}
 
+                            {mode === 'weighted' && w && w.applied.length > 0 && (
+                <div className="mx-4 mt-3 rounded-lg bg-green-50 px-3 py-2 text-xs text-green-800">
+                  {w.applied.map((t, i) => (
+                    <p key={i}>Applied: {t}</p>
+                  ))}
+                </div>
+              )}
+
                             {c.rules && c.rules.length > 0 && (
                 <div className="mx-4 mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                  <p className="font-medium mb-1">Syllabus rules not applied to this grade</p>
+                  <p className="font-medium mb-1">Syllabus rules (dropped scores aren't applied yet)</p>
                   <ul className="list-disc pl-4 space-y-0.5">
                     {c.rules.map((r, i) => (
                       <li key={i}>{r}</li>

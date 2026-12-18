@@ -243,6 +243,7 @@ export default function Home() {
             id: Date.now(),
             course_name: data.course_name || file.name,
             rules: Array.isArray(data.rules) ? data.rules : [],
+            adjustments: Array.isArray(data.adjustments) ? data.adjustments : [],
             items: data.items,
           },
         ]);
