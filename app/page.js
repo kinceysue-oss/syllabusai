@@ -66,6 +66,43 @@ function sectionsOf(c) {
   return [...new Set(c.items.map((i) => i.section).filter(Boolean))];
 }
 
+function visibleItems(c) {
+  return c.items
+    .map((item, index) => ({ item, index }))
+    .filter(
+      ({ item }) => !item.section || !c.selectedSection || item.section === c.selectedSection
+    );
+}
+
+function gradeOf(c) {
+  let earned = 0;
+  let possible = 0;
+  visibleItems(c).forEach(({ item }) => {
+    const e = parseFloat(item.earned);
+    const p = parseFloat(item.possible);
+    if (Number.isFinite(e) && Number.isFinite(p) && p > 0) {
+      earned += e;
+      possible += p;
+    }
+  });
+  return possible > 0 ? { earned, possible, pct: (earned / possible) * 100 } : null;
+}
+
+function letterFor(pct) {
+  if (pct >= 93) return 'A';
+  if (pct >= 90) return 'A-';
+  if (pct >= 87) return 'B+';
+  if (pct >= 83) return 'B';
+  if (pct >= 80) return 'B-';
+  if (pct >= 77) return 'C+';
+  if (pct >= 73) return 'C';
+  if (pct >= 70) return 'C-';
+  if (pct >= 67) return 'D+';
+  if (pct >= 63) return 'D';
+  if (pct >= 60) return 'D-';
+  return 'F';
+}
+
 function ItemCard({ item }) {
   return (
     <div className={`relative mb-4 pl-10 ${isPast(item) ? 'opacity-50' : ''}`}>
@@ -172,6 +209,19 @@ export default function Home() {
   function setSection(id, section) {
     setClasses((prev) =>
       prev.map((c) => (c.id === id ? { ...c, selectedSection: section } : c))
+    );
+  }
+
+    function updateScore(classId, index, field, value) {
+    setClasses((prev) =>
+      prev.map((c) =>
+        c.id !== classId
+          ? c
+          : {
+              ...c,
+              items: c.items.map((it, i) => (i === index ? { ...it, [field]: value } : it)),
+            }
+      )
     );
   }
 
@@ -356,6 +406,54 @@ export default function Home() {
             )}
           </div>
         )}
+              {classes.length > 0 && (
+          <div className="mt-10">
+            <h2 className="text-xl font-bold text-gray-900 mb-3">Grades</h2>
+            <div className="space-y-3">
+              {classes.map((c) => {
+                const g = gradeOf(c);
+                return (
+                  <details key={c.id} className="bg-white border border-gray-200 rounded-xl">
+                    <summary className="flex items-center justify-between gap-4 p-4 cursor-pointer">
+                      <span className="font-medium text-gray-900">{c.course_name}</span>
+                      <span className="text-sm text-gray-600 shrink-0">
+                        {g ? `${g.pct.toFixed(1)}% · ${letterFor(g.pct)}` : 'No scores yet'}
+                      </span>
+                    </summary>
+                    <div className="border-t border-gray-100 divide-y divide-gray-100">
+                      {visibleItems(c).map(({ item, index }) => (
+                        <div key={index} className="flex items-center justify-between gap-3 px-4 py-2">
+                          <p className="text-sm text-gray-800">{item.name}</p>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <input
+                              type="number"
+                              min="0"
+                              step="any"
+                              value={item.earned ?? ''}
+                              onChange={(e) => updateScore(c.id, index, 'earned', e.target.value)}
+                              aria-label={`Points earned on ${item.name}`}
+                              className="w-16 border border-gray-300 rounded px-2 py-1 text-sm text-right"
+                            />
+                            <span className="text-gray-400">/</span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="any"
+                              value={item.possible ?? ''}
+                              onChange={(e) => updateScore(c.id, index, 'possible', e.target.value)}
+                              aria-label={`Points possible on ${item.name}`}
+                              className="w-16 border border-gray-300 rounded px-2 py-1 text-sm text-right"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                );
+              })}
+            </div>
+          </div>
+        )}  
       </div>
     </main>
   );
